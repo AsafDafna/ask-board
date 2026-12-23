@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#E9E9EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Ask board</title>
+<link rel="apple-touch-icon" href="/static/icon.png">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+<span class="logo" aria-hidden="true"></span>
+<h1 class="bar-title" tabindex="-1">Ask board</h1>
+<p class="bar-count" hidden><span class="count-num"></span> <span class="count-word"></span></p>
+</header>
+<main class="page">
+<form id="key-form" class="key-form" method="post" hidden>
+<label class="key-text" for="key-input">This browser has no key yet. On the Mac, run <code>~/.local/bin/ask-board key</code>, then paste the key here.</label>
+<input id="key-input" class="key-input" type="password" autocomplete="off">
+<div class="actions"><button class="send" type="submit">Unlock</button></div>
+<p id="key-error" class="question-error" role="alert" hidden></p>
+</form>
+<div id="alerts-off" class="notice" hidden><p class="notice-text"></p></div>
+<div id="alerts-on" class="notice" hidden><button class="notice-btn" type="button">Turn on alerts</button></div>
+<section id="not-sent" class="notsent" hidden><h2 class="section-title">Not sent</h2><div class="ns-list"></div></section>
+<div id="empty" class="empty" hidden><span class="empty-mark" aria-hidden="true"></span>
+<p class="empty-title">Nothing waits for you</p><p class="empty-text">When a session asks you something, it shows here.</p></div>
+<section id="waiting" class="waiting" aria-label="Waiting for you"></section>
+<section id="answered" class="answered" hidden><h2 class="section-title">Answered</h2><div class="answered-list"></div></section>
+<section id="later" class="later-sec" hidden>
+<details class="later-fold"><summary class="later-summary"><span class="section-title">Later</span>
+<span class="later-new" hidden><span class="later-dot" aria-hidden="true"></span><span class="later-new-count"></span></span>
+<span class="sec-count"></span></summary><div class="later-list"></div></details>
+</section>
+</main>
+</body>
+</html>
