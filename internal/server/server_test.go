@@ -354,6 +354,15 @@ func TestIndexSetsNoCookie(t *testing.T) {
 	}
 }
 
+func TestPageFilesAreNotKept(t *testing.T) {
+	handler := New(openInbox(t), config()).TailscaleHandler()
+	for _, target := range []string{"/", "/sw.js", "/static/app.js", "/static/style.css"} {
+		if w := do(handler, tsRequest("GET", target, nil)); w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" {
+			t.Errorf("GET %s: status %d, Cache-Control %q; want 200 and no-cache, so a reload gets the new page", target, w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+}
+
 func TestImageIsSandboxed(t *testing.T) {
 	in := openInbox(t)
 	svg := `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`
@@ -447,8 +456,8 @@ func TestEventsSendsStateOnConnectAndChange(t *testing.T) {
 	}
 	stream := bufio.NewReader(resp.Body)
 
-	if v := readState(t, stream); len(v.Groups) != 0 {
-		t.Fatalf("first state has groups: %+v", v.Groups)
+	if v := readState(t, stream); len(v.Groups) != 0 || v.Version != web.Version {
+		t.Fatalf("first state: groups %+v, version %q; want none and %q", v.Groups, v.Version, web.Version)
 	}
 	id := ask(t, in, "")
 	v := readState(t, stream)

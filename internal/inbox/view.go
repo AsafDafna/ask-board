@@ -11,6 +11,7 @@ import (
 )
 
 type View struct {
+	Version   string          `json:"version"`
 	AlertsOff string          `json:"alertsOff,omitempty"`
 	PushKey   string          `json:"pushKey,omitempty"`
 	NotSent   []NotSentView   `json:"notSent"`

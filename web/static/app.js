@@ -39,6 +39,7 @@ let mouseHeld = false;
 let lastUnfold = 0;
 let firstRender = true;
 let lastView = null;
+let pageVersion = '';
 let pushReg = null;
 let pushStarted = false;
 let alertsButtonShown = false;
@@ -408,7 +409,11 @@ function createQuestion(q) {
   rec.text.dir = 'auto';
   rec.text.placeholder = q.options.length ? 'Add a note (optional)' : 'Write a reply';
   rec.text.setAttribute('aria-label', 'Answer');
-  rec.text.addEventListener('input', () => updateSend(rec));
+  rec.text.addEventListener('input', () => {
+    // On a new line, iOS writes the keyboard's direction on the box, and it would stay there for good.
+    rec.text.dir = 'auto';
+    updateSend(rec);
+  });
   rec.text.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.metaKey && !e.isComposing) {
       e.preventDefault();
@@ -754,6 +759,13 @@ function openUnfold(view) {
   if (rec && !otherOpen && userOpen.get(view.unfold) !== false) rec.root.open = true;
 }
 
+// An old page can misread the data of a new server. It waits for an answer that is not sent yet.
+function reloadIfOld(version) {
+  pageVersion ||= version;
+  const unsent = [...questions.values()].some((rec) => rec.busy || hasText(rec) || (!rec.form.hidden && pressedOption(rec)));
+  if (version !== pageVersion && !unsent && !alertsButton.disabled) location.reload();
+}
+
 function render(view) {
   lastView = view;
   pendingMove = null;
@@ -833,6 +845,7 @@ function render(view) {
     firstRender = false;
     openFromHash();
   }
+  reloadIfOld(view.version);
 }
 
 window.addEventListener('hashchange', openFromHash);
