@@ -98,7 +98,7 @@ git pull
 go run ./cmd/ask-board setup
 ```
 
-Setup updates the app in place. It keeps the key, the iPhone alerts and the questions. Sessions that are already open may keep the old tools until they restart; new sessions get the update.
+Setup updates the app in place. It keeps the key, the iPhone alerts and the questions. An open page loads its new version by itself, after you send what you typed. Sessions that are already open may keep the old tools until they restart; new sessions get the update.
 
 ## Uninstall
 

@@ -130,6 +130,7 @@ func guard(next http.Handler, limit int64, checks func(http.ResponseWriter, *htt
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", pagePolicy)
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Cache-Control", "no-cache")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
 		}
@@ -212,7 +213,7 @@ func (s *Server) view() inbox.View {
 		alertsOff = noDevice
 	}
 	v := inbox.BuildView(st, alertsOff, time.Now())
-	v.PushKey = s.cfg.PushKey
+	v.PushKey, v.Version = s.cfg.PushKey, web.Version
 	return v
 }
 
