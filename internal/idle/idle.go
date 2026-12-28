@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os/exec"
 	"strconv"
 	"time"
@@ -26,12 +27,30 @@ func Parse(ioregOutput []byte) (time.Duration, error) {
 	return 0, errors.New("ioreg output has no HIDIdleTime")
 }
 
-func Since(ioregPath string) (time.Duration, error) {
+// Since returns how long ago the last input was. HIDIdleTime does not count sleep,
+// so input from before the last wake counts as endlessly long ago.
+func Since(ioregPath, sysctlPath string) (time.Duration, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	now := time.Now()
 	out, err := exec.CommandContext(ctx, ioregPath, "-c", "IOHIDSystem", "-d", "4").Output()
 	if err != nil {
 		return 0, fmt.Errorf("ioreg: %w", err)
 	}
-	return Parse(out)
+	idle, err := Parse(out)
+	if err != nil {
+		return 0, err
+	}
+	out, err = exec.CommandContext(ctx, sysctlPath, "-n", "kern.waketime").Output()
+	if err != nil {
+		return 0, fmt.Errorf("sysctl: %w", err)
+	}
+	var sec, usec int64
+	if _, err := fmt.Sscanf(string(out), "{ sec = %d, usec = %d }", &sec, &usec); err != nil {
+		return 0, fmt.Errorf("sysctl kern.waketime %q: %w", out, err)
+	}
+	if now.Add(-idle).Before(time.UnixMicro(sec*1e6 + usec)) {
+		return math.MaxInt64, nil
+	}
+	return idle, nil
 }

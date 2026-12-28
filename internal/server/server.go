@@ -25,6 +25,8 @@ type Pusher interface {
 
 type Config struct {
 	Key           string
+	AlertKey      string
+	OtherMac      *OtherMac
 	TailscaleHost string
 	AllowedLogin  string
 	T3Path        string
@@ -103,6 +105,7 @@ func (s *Server) TailscaleHandler() http.Handler {
 	mux.HandleFunc("GET /api/questions/{id}/image.svg", s.image)
 	mux.HandleFunc("GET /api/questions/{id}/files/{file}", s.draftFile)
 	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("POST /api/alert", s.alert)
 	s.pageRoutes(mux)
 	origin := "https://" + s.cfg.TailscaleHost
 	return guard(mux, maxBody, func(w http.ResponseWriter, r *http.Request) bool {
@@ -112,6 +115,8 @@ func (s *Server) TailscaleHandler() http.Handler {
 			writeError(w, http.StatusForbidden, "this host name is not allowed")
 		case !s.loginOK(r):
 			writeError(w, http.StatusForbidden, "this Tailscale login is not allowed")
+		case r.Method == http.MethodPost && r.URL.Path == "/api/alert":
+			return s.alertAllowed(w, r)
 		case r.Method != http.MethodGet && r.Header.Get("Origin") != origin:
 			writeError(w, http.StatusForbidden, "this origin is not allowed")
 		case strings.HasPrefix(r.URL.Path, "/api/") && !login && !s.cookieOK(r):
@@ -343,13 +348,15 @@ func (h *hub[T]) subscribe(buffer int) (<-chan T, func()) {
 
 // send must not block: it runs in the goroutine that made the change or asked the question.
 // A listener whose buffer is full misses v.
-func (h *hub[T]) send(v T) {
+func (h *hub[T]) send(v T) (taken bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for c := range h.subs {
 		select {
 		case c <- v:
+			taken = true
 		default:
 		}
 	}
+	return taken
 }

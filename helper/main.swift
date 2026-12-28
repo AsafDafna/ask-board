@@ -40,7 +40,7 @@ func showAlert(_ json: Data) async throws {
     do {
         try await show(alert)
     } catch {
-        log("cannot show the alert \"\(alert.title)\": \(error.localizedDescription)")
+        throw Failure(errorDescription: "cannot show the alert \"\(alert.title)\": \(error.localizedDescription)")
     }
 }
 
@@ -49,6 +49,10 @@ func listen(to socket: String, keyPath: String) async {
     while true {
         var problem = "the alert stream ended"
         do {
+            // The server counts a connected helper as one that shows alerts, and then the iPhone can stay silent.
+            if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .authorized {
+                throw Failure(errorDescription: notAllowed)
+            }
             for try await event in alertStream(socket: socket, key: try readKey(keyPath)) {
                 switch event {
                 case .connected:
@@ -112,7 +116,7 @@ Task {
     do {
         let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         if !allowed {
-            log("macOS does not allow this app's notifications; turn them on in System Settings > Notifications")
+            log(notAllowed)
         }
     } catch {
         log("cannot ask for notification permission: \(error.localizedDescription)")

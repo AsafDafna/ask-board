@@ -218,12 +218,10 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) sendAlert(text func(inbox.Question) push.Alert, q inbox.Question) {
 	a := text(q)
-	s.macs.send(macAlert{Title: a.Title, Body: a.Body, Link: q.Asker.Link})
-	if s.cfg.Push == nil {
-		return
-	}
+	mac := macAlert{Title: a.Title, Body: a.Body, Link: q.Asker.Link}
+	s.macs.send(mac)
 	s.alerts.Go(func() {
-		if !s.macIdle() {
+		if s.atOtherMac(mac) || s.cfg.Push == nil || !s.macIdle() {
 			return
 		}
 		for _, sub := range s.in.Snapshot().Subscriptions {
@@ -276,13 +274,20 @@ func (s *Server) resolve(ctx context.Context, a *inbox.Address) (status string, 
 	return show.Thread.Status, nil
 }
 
+const appThreads = "t3code://threads/"
+
 func appLink(link string) string {
 	path, ok := strings.CutPrefix(link, "https://app.t3.codes/threads/")
-	env, id, found := strings.Cut(path, "/")
-	if !ok || !found || env == "" || id == "" || strings.Contains(id, "/") {
+	if !ok || !isThread(path) {
 		return ""
 	}
-	return "t3code://threads/" + path
+	return appThreads + path
+}
+
+// isThread refuses ? and #, because T3 puts a link's prompt parameter into the thread's message box.
+func isThread(path string) bool {
+	env, id, found := strings.Cut(path, "/")
+	return found && env != "" && id != "" && !strings.Contains(id, "/") && !strings.ContainsAny(path, "?#")
 }
 
 func runJSON(ctx context.Context, v any, path string, args ...string) error {

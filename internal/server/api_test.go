@@ -259,6 +259,7 @@ func TestAppLink(t *testing.T) {
 		"https://app.t3.codes/threads/env-1/mcp%3Athread-1": "t3code://threads/env-1/mcp%3Athread-1",
 		"https://example.com/threads/e/x":                   "",
 		"https://app.t3.codes/threads/e":                    "",
+		"https://app.t3.codes/threads/e/x#y":                "",
 		"":                                                  "",
 	} {
 		if got := appLink(in); got != want {

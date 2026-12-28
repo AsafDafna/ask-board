@@ -1,6 +1,8 @@
 import Foundation
 import Network
 
+let notAllowed = "macOS does not allow this app's notifications; turn them on in System Settings > Notifications"
+
 struct Failure: LocalizedError {
     let errorDescription: String?
 }
