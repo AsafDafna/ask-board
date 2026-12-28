@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,28 @@ type Settings struct {
 	OwnerName     string `json:"ownerName"`
 	T3Path        string `json:"t3Path"`
 	TailscalePath string `json:"tailscalePath"`
+}
+
+// Mac is what one Mac needs to send its alerts to another.
+type Mac struct {
+	Address string `json:"address"`
+	Key     string `json:"key"`
+}
+
+func LoadMac(path string) (Mac, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Mac{}, err
+	}
+	var m Mac
+	if err := json.Unmarshal(data, &m); err != nil {
+		return Mac{}, fmt.Errorf("%s: %w", path, err)
+	}
+	u, err := url.Parse(m.Address)
+	if err != nil || u.Host == "" || m.Address != "https://"+u.Host || m.Key == "" {
+		return Mac{}, fmt.Errorf("%s needs an address such as https://mac.example.ts.net:8445 and a key", path)
+	}
+	return m, nil
 }
 
 func Load(path string) (Settings, error) {
@@ -35,8 +58,8 @@ func Load(path string) (Settings, error) {
 	return s, nil
 }
 
-func Save(path string, s Settings) error {
-	data, err := json.MarshalIndent(s, "", "  ")
+func Save(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}

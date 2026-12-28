@@ -31,6 +31,7 @@ import (
 
 const (
 	ioregPath   = "/usr/sbin/ioreg"
+	sysctlPath  = "/usr/sbin/sysctl"
 	backendAddr = "127.0.0.1:8721"
 )
 
@@ -198,12 +199,17 @@ func serve(args []string) int {
 		log.Printf("serve: %v", err)
 		return 1
 	}
+	alertKey, err := shareThisMac(data, conf.TailscaleHost)
+	if err != nil {
+		log.Printf("another Mac may not be able to send its alerts here: %v", err)
+	}
 	in, err := inbox.Open(*statePath, time.Now())
 	if err != nil {
 		log.Printf("serve: %v", err)
 		return 1
 	}
-	// The socket comes last: setup takes one that answers as a server that is ready and holds the page port.
+	// The socket comes last: setup takes one that answers as a server that is ready and holds the page port,
+	// and the owner can copy this-mac.json right after setup.
 	sock, err := socket.Listen(socket.Path(data))
 	if err != nil {
 		log.Printf("serve: %v", err)
@@ -212,11 +218,17 @@ func serve(args []string) int {
 
 	c := server.Config{
 		Key:           k,
+		AlertKey:      alertKey,
 		TailscaleHost: conf.TailscaleHost,
 		AllowedLogin:  conf.Login,
 		T3Path:        conf.T3Path,
-		Idle:          func() (time.Duration, error) { return idle.Since(ioregPath) },
+		Idle:          func() (time.Duration, error) { return idle.Since(ioregPath, sysctlPath) },
 		IdleAfter:     3 * time.Minute,
+	}
+	if other, err := settings.LoadMac(filepath.Join(data, "other-mac.json")); err == nil {
+		c.OtherMac = server.NewOtherMac(other)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Printf("alerts go to no other Mac: %v", err)
 	}
 	if !*alerts {
 		c.AlertsOff = "phone alerts are off: serve runs with --alerts=false"
@@ -275,6 +287,15 @@ func serve(args []string) int {
 	}
 	log.Print("stopped")
 	return code
+}
+
+// shareThisMac writes the file that the owner copies to another Mac, so that its alerts come here too.
+func shareThisMac(data, host string) (alertKey string, err error) {
+	alertKey, err = key.Ensure(filepath.Join(data, "alert-key"))
+	if err == nil {
+		err = settings.Save(filepath.Join(data, "this-mac.json"), settings.Mac{Address: "https://" + host, Key: alertKey})
+	}
+	return alertKey, err
 }
 
 func pushSender(keyPath string) (*push.Sender, error) {

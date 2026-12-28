@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,5 +126,26 @@ func TestFindTool(t *testing.T) {
 	}
 	if _, err := FindTool("", plain); err == nil {
 		t.Fatal("got no error when no candidate is executable")
+	}
+}
+
+func TestLoadMacRefusesABadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "other-mac.json")
+	if _, err := LoadMac(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("no file: %v, want fs.ErrNotExist", err)
+	}
+	for _, content := range []string{
+		`{"address":`,
+		`{"address":"http://mac.example.ts.net:8445","key":"k"}`,
+		`{"address":"https://","key":"k"}`,
+		`{"address":"https://mac.example.ts.net:8445/x","key":"k"}`,
+		`{"address":"https://mac.example.ts.net:8445"}`,
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := LoadMac(path); err == nil || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %+v, %v; want an error about its content", content, got, err)
+		}
 	}
 }

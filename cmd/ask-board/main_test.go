@@ -20,6 +20,7 @@ import (
 
 	"ask-board/internal/faketool"
 	"ask-board/internal/key"
+	"ask-board/internal/settings"
 	"ask-board/internal/socket"
 )
 
@@ -44,6 +45,32 @@ func TestLockStateRefusesASecondServe(t *testing.T) {
 	again()
 }
 
+func TestShareThisMac(t *testing.T) {
+	data := t.TempDir()
+	path := filepath.Join(data, "this-mac.json")
+	k, err := shareThisMac(data, "mac.example.ts.net:8445")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := settings.Mac{Address: "https://mac.example.ts.net:8445", Key: k}
+	if got, err := settings.LoadMac(path); err != nil || got != want || k == "" {
+		t.Fatalf("this-mac.json holds %+v, %v; want %+v", got, err, want)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("this-mac.json: %v, %v; want mode 0600", info, err)
+	}
+	if again, err := shareThisMac(data, "mac.example.ts.net:8445"); err != nil || again != k {
+		t.Fatalf("after a restart: %q, %v; want the same key", again, err)
+	}
+
+	if err := os.WriteFile(filepath.Join(data, "alert-key"), []byte("not-a-key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := shareThisMac(data, "mac.example.ts.net:8445"); err == nil || k != "" {
+		t.Fatalf("a broken alert key: %q, %v; want an error and no key", k, err)
+	}
+}
+
 func build(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "ask-board")
@@ -55,9 +82,15 @@ func build(t *testing.T) string {
 
 func TestServeAnswersOnTheSocket(t *testing.T) {
 	bin, data := build(t), faketool.ShortDir(t)
-	if err := os.WriteFile(filepath.Join(data, "settings.json"), []byte(`{"tailscaleHost":"mac.ts.net:8445","login":"dana@github","t3Path":"/usr/bin/false"}`), 0o600); err != nil {
-		t.Fatal(err)
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(data, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	t3 := faketool.Write(t, "t3", []faketool.Rule{{Args: []string{"thread", "show"}, Stdout: `{"thread":{"status":"running"}}`}})
+	write("settings.json", `{"tailscaleHost":"mac.ts.net:8445","login":"dana@github","t3Path":"`+t3+`"}`)
+	// A broken file for the other Mac must not stop serve.
+	write("other-mac.json", "{")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	serve := func(page string) (*exec.Cmd, *bytes.Buffer) {
 		cmd := exec.CommandContext(ctx, bin, "serve", "--state", filepath.Join(data, "state.json"), "--tailscale", page, "--alerts=false")
@@ -101,17 +134,21 @@ func TestServeAnswersOnTheSocket(t *testing.T) {
 		t.Errorf("serve opened the socket without the page's port: %v", err)
 	}
 
+	firstAnswer := func() int {
+		deadline := time.Now().Add(20 * time.Second)
+		status, err := get("")
+		for ; err != nil; status, err = get("") {
+			if time.Now().After(deadline) {
+				t.Fatalf("no answer on the socket: %v", err)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return status
+	}
+
 	held.Close()
 	first, _ := serve(page)
-	deadline := time.Now().Add(20 * time.Second)
-	status, err := get("")
-	for ; err != nil; status, err = get("") {
-		if time.Now().After(deadline) {
-			t.Fatalf("no answer on the socket: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if status != http.StatusUnauthorized {
+	if status := firstAnswer(); status != http.StatusUnauthorized {
 		t.Errorf("without the key: %d, want 401", status)
 	}
 	k, err := key.Read(filepath.Join(data, "key"))
@@ -120,6 +157,23 @@ func TestServeAnswersOnTheSocket(t *testing.T) {
 	}
 	if status, err := get(k); err != nil || status != http.StatusOK {
 		t.Errorf("with the key: %d, %v; want 200", status, err)
+	}
+
+	this, err := settings.LoadMac(filepath.Join(data, "this-mac.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", "http://"+page+"/api/alert", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = strings.TrimPrefix(this.Address, "https://")
+	req.Header.Set("Tailscale-User-Login", "dana@github")
+	req.Header.Set("Authorization", "Bearer "+this.Key)
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusOK {
+		t.Errorf("an alert with the key and address of this-mac.json: %v, %v; want 200", resp, err)
+	} else {
+		resp.Body.Close()
 	}
 
 	second, stderr := serve("127.0.0.1:0")
@@ -141,12 +195,33 @@ func TestServeAnswersOnTheSocket(t *testing.T) {
 		t.Fatalf("slow visit: %q, %v; want 100 Continue", line, err)
 	}
 	first.Process.Signal(syscall.SIGTERM)
-	deadline = time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(3 * time.Second)
 	for err = nil; err == nil; _, err = get(k) {
 		if time.Now().After(deadline) {
 			t.Fatal("a slow page visit keeps the socket open 3 seconds after a stop")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+
+	visit.Close()
+	first.Wait()
+	write("other-mac.json", `{"address":"https://127.0.0.1:1","key":"k"}`)
+	third, stderr := serve("127.0.0.1:0")
+	firstAnswer()
+	ask, err := http.NewRequest("POST", "http://ask-board/api/agent/ask", strings.NewReader(`{"title":"T","body":"b","project":"p","asker":"t3:T1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask.Header.Set("Authorization", "Bearer "+k)
+	resp, err := client.Do(ask)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("ask: %v, %v; want 200", resp, err)
+	}
+	resp.Body.Close()
+	third.Process.Signal(syscall.SIGTERM)
+	third.Wait()
+	if !strings.Contains(stderr.String(), "alert to the other Mac: ") {
+		t.Errorf("the log has no try to reach the other Mac:\n%s", stderr)
 	}
 }
 
