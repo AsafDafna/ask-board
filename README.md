@@ -66,7 +66,7 @@ In a live chat, a session still asks in the chat. It uses the page while backgro
 ## Alerts
 
 The Mac alerts whether or not you are at the Mac. A click on the alert opens the session that asked.
-The iPhone alerts only when the Mac has had no keyboard or mouse input for 3 minutes, or has slept since the last input.
+The iPhone alerts only when the Mac has had no keyboard or mouse input for 3 minutes, has slept since the last input, or cannot show the alert because its alert app does not run or may not show notifications.
 
 Both alert for a new question when no other question from that session waits for you, and for an agent's reply when you wrote last on that question. After 3 questions in 10 minutes that you wrote nothing on, that session's next questions do not alert until it asks less often. The page still shows them, and they do not hold back later alerts.
 
