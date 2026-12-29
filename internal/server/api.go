@@ -219,9 +219,9 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sendAlert(text func(inbox.Question) push.Alert, q inbox.Question) {
 	a := text(q)
 	mac := macAlert{Title: a.Title, Body: a.Body, Link: q.Asker.Link}
-	s.macs.send(mac)
+	taken := s.macs.send(mac)
 	s.alerts.Go(func() {
-		if s.atOtherMac(mac) || s.cfg.Push == nil || !s.macIdle() {
+		if s.atOtherMac(mac) || s.cfg.Push == nil || taken && !s.macIdle() {
 			return
 		}
 		for _, sub := range s.in.Snapshot().Subscriptions {

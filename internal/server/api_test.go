@@ -533,13 +533,15 @@ func TestMacAlertSlowListener(t *testing.T) {
 func TestPhoneOnlyWhenIdle(t *testing.T) {
 	cases := []struct {
 		name   string
+		app    bool
 		idle   time.Duration
 		err    error
 		pushes int32
 	}{
-		{"Mac in use", 10 * time.Second, nil, 0},
-		{"Mac idle", 4 * time.Minute, nil, 1},
-		{"idle time unknown", 0, errors.New("ioreg output has no HIDIdleTime"), 1},
+		{"Mac in use", true, 10 * time.Second, nil, 0},
+		{"Mac in use, but its alert app is not connected", false, 10 * time.Second, nil, 1},
+		{"Mac idle", true, 4 * time.Minute, nil, 1},
+		{"idle time unknown", true, 0, errors.New("ioreg output has no HIDIdleTime"), 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -548,6 +550,9 @@ func TestPhoneOnlyWhenIdle(t *testing.T) {
 				cfg.Push = p
 				cfg.Idle = func() (time.Duration, error) { return c.idle, c.err }
 			})
+			if c.app {
+				f.s.macs.subscribe(macBuffer)
+			}
 
 			f.ask(t, "Which cache?", "t3:T1", "")
 			f.s.Wait()

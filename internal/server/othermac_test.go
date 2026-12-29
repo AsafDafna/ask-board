@@ -222,6 +222,7 @@ func TestAlertGoesToOtherMac(t *testing.T) {
 					c.change(cfg)
 				}
 			})
+			f.s.macs.subscribe(macBuffer)
 
 			f.ask(t, "Which cache?", "t3:T1", "")
 			start := time.Now()
